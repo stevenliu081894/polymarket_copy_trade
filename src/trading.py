@@ -2,6 +2,9 @@ import os
 import pmxt
 from dotenv import load_dotenv
 from typing import Dict, Any
+from py_clob_client.async_client import AsyncClobClient
+from py_clob_client.clob_types import OrderArgs, OrderType, PostOrdersArgs
+from py_clob_client.order_builder.constants import BUY, SELL
 
 load_dotenv()
 
@@ -11,19 +14,58 @@ class TradingModule:
         self.copy_percentage = config.get("copy_percentage", 1.0)
         
         print("Connecting to Polymarket...")
-        self.poly = pmxt.Polymarket(
-            private_key=os.getenv("POLYMARKET_PRIVATE_KEY"),
-            proxy_address=os.getenv("POLYMARKET_PROXY_ADDRESS"),
-            signature_type=1
+
+        self.poly = AsyncClobClient(
+            "https://clob.polymarket.com",
+            key=os.getenv("POLYMARKET_PRIVATE_KEY"),
+            chain_id=137,
+            signature_type=1,
+            funder=os.getenv("POLYMARKET_PROXY_ADDRESS")
         )
+
+
         print("Connected.")
 
-    def execute_copy_trade(self, trade_change: Dict[str, Any]):
+    async def get_asset_ids_for_market(self, identifier: str):
+        async with aiohttp.ClientSession() as session:
+            async with session.get(
+                "https://gamma-api.polymarket.com/markets",
+                params={"slug": identifier},
+                timeout=aiohttp.ClientTimeout(total=20),
+            ) as resp:
+                if resp.status != 200:
+                    logging.warning("Market lookup failed: %s", identifier)
+                    return None, None
+
+                markets = await resp.json()
+                if not markets:
+                    return None, None
+
+                market = markets[0]
+
+                condition_id = market.get("conditionId")
+                if not condition_id:
+                    logging.warning("No conditionId for %s", identifier)
+                    return None, None
+
+                token_str = market.get("clobTokenIds", "[]")
+
+                try:
+                    asset_ids = json.loads(token_str)
+                    if isinstance(asset_ids, list) and len(asset_ids) >= 2:
+                        return asset_ids, condition_id
+                except Exception:
+                    pass
+
+                logging.warning("No valid asset ids for %s", identifier)
+                return None, None
+
+    async def execute_copy_trade(self, trade_change: Dict[str, Any]):
         """
         Executes a copy trade based on a detected change in someone else's positions.
         """
         try:
-            side = trade_change['type'].lower() # 'buy' or 'sell'
+            side = trade_change['type'].upper() # 'buy' or 'sell'
             asset_id = trade_change['asset']
             original_size = float(trade_change['size'])
             slug = trade_change.get('slug')
@@ -39,11 +81,11 @@ class TradingModule:
             # The positions API gives us the asset (outcome_id). 
             # We still need the market_id for the pmxt create_order call.
             
-            markets = self.poly.fetch_markets(slug=slug)
-            if not markets:
-                print(f"Market not found for slug: {slug}")
-                return
-            market_id = markets[0].market_id
+            # markets = self.poly.fetch_markets(slug=slug)
+            # if not markets:
+            #     print(f"Market not found for slug: {slug}")
+            #     return
+            # market_id = markets[0].market_id
 
             print(f"Copying {side} for {slug}: {our_size} shares")
             
@@ -51,17 +93,21 @@ class TradingModule:
                 print("Trading disabled in config. Dry run only.")
                 return
 
-            order = self.poly.create_order(
-                market_id=market_id,
-                outcome_id=asset_id,
-                side=side,
-                type="market",
-                amount=our_size,
-                fee=1000
+            order_args = OrderArgs(
+                token_id = asset_id,
+                side=BUY if side == "BUY" else SELL,
+                price=0.99 if side == "BUY" else 0.01,
+                size=our_size
             )
+
+            resp = await self.poly.post_order(
+                        await self.poly.create_order(order_args)
+                    )
+
+
             
-            print(f"Success! Order ID: {order.id}")
-            return order
+            print(f"Success! Order ID: {resp}")
+            return resp
 
         except Exception as e:
             print(f"Failed to execute copy trade: {e}")

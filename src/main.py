@@ -5,6 +5,8 @@ import logging
 import sys
 import os
 from ratelimit import limits, sleep_and_retry
+import asyncio
+import aiohttp
 
 # Ensure we can import from src
 sys.path.append(os.getcwd())
@@ -29,7 +31,8 @@ def load_config():
     with open(CONFIG_FILE, 'r') as f:
         return json.load(f)
 
-def main():
+
+async def main():
     config = load_config()
     wallets = config.get("wallets_to_track", [])
     rate_limit = config.get("rate_limit", 25)
@@ -54,6 +57,8 @@ def main():
             wallet_states[wallet] = positions
             logger.info(f"Initialized {wallet[:8]}... with {len(positions)} positions")
 
+    trading_module.poly.set_api_creds(await trading_module.poly.create_or_derive_api_creds())   
+
     logger.info("Starting copy trader loop...")
     try:
         while True:
@@ -69,7 +74,7 @@ def main():
                     if changes:
                         for change in changes:
                             logger.info(f"Detected change for {wallet[:8]}: {change['type']} {change['size']} shares of {change.get('title')}, {change.get('outcome')}")
-                            trading_module.execute_copy_trade(change)
+                            await trading_module.execute_copy_trade(change)
                             return
                         
                     wallet_states[wallet] = current_positions
@@ -83,4 +88,4 @@ def main():
         logger.info("Stopping...")
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())
