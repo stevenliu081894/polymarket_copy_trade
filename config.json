@@ -1,7 +1,7 @@
 {
     "wallets_to_track": [
-        "0x63ce342161250d705dc0b16df89036c8e5f9ba9a"
+        "0x689ae12e11aa489adb3605afd8f39040ff52779e"
     ],
-    "copy_percentage": 1.0,
+    "copy_percentage": 1,
     "trading_enabled": true
 }

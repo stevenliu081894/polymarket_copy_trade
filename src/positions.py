@@ -1,5 +1,6 @@
 import requests
 from typing import List, Dict, Any, Optional
+import logging
 
 BASE_URL = "https://data-api.polymarket.com"
 
@@ -8,11 +9,29 @@ def get_user_positions(wallet_address: str) -> Optional[List[Dict[str, Any]]]:
     Fetches the current positions for a given wallet address from Polymarket.
     """
     url = f"{BASE_URL}/positions"
-    params = {"user": wallet_address}
+
+    positions = []
+    offset = 0
+
     try:
-        response = requests.get(url, params=params)
-        response.raise_for_status()
-        return response.json()
+        while True:
+            params = {
+                "user": wallet_address,
+                "limit": 500,
+                "offset": offset
+            }
+
+            r = requests.get(url, params=params)
+            r.raise_for_status()
+            data = r.json()
+
+            if not data:
+                break
+
+            positions.extend(data)
+            offset += 500
+
+        return positions
     except Exception as e:
         print(f"Error fetching positions for {wallet_address}: {e}")
         return None
@@ -99,5 +118,7 @@ def detect_order_changes(
                 })
             
             orders.append(order)
+
+    logging.info(f"Detected {len(orders)} orders")
 
     return orders

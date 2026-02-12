@@ -14,15 +14,18 @@ from src.trading import TradingModule
 
 # Configure logging
 logging.basicConfig(
+    filename="bot.log",
     level=logging.INFO,
     format='%(asctime)s - %(levelname)s - %(message)s',
-    datefmt='%H:%M:%S'
+    datefmt='%H:%M:%S',
+    filemode="w" 
 )
 logger = logging.getLogger(__name__)
 
 CONFIG_FILE = "config.json"
 
 def load_config():
+    logger.info(f"Loading config from {CONFIG_FILE}")
     with open(CONFIG_FILE, 'r') as f:
         return json.load(f)
 
@@ -65,8 +68,9 @@ def main():
                     
                     if changes:
                         for change in changes:
-                            logger.info(f"Detected change for {wallet[:8]}: {change['type']} {change['size']} shares of {change.get('title')}")
+                            logger.info(f"Detected change for {wallet[:8]}: {change['type']} {change['size']} shares of {change.get('title')}, {change.get('outcome')}")
                             trading_module.execute_copy_trade(change)
+                            return
                         
                     wallet_states[wallet] = current_positions
                     

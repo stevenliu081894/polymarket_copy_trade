@@ -14,7 +14,7 @@ class TradingModule:
         self.poly = pmxt.Polymarket(
             private_key=os.getenv("POLYMARKET_PRIVATE_KEY"),
             proxy_address=os.getenv("POLYMARKET_PROXY_ADDRESS"),
-            signature_type=2
+            signature_type=1
         )
         print("Connected.")
 
@@ -60,7 +60,7 @@ class TradingModule:
                 fee=1000
             )
             
-            print(f"Success! Order ID: {order.order_id}")
+            print(f"Success! Order ID: {order.id}")
             return order
 
         except Exception as e:
